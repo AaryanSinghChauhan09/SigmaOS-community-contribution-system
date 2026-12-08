@@ -1,164 +1,139 @@
-//! SigmaOS-community-contribution-system — CLI over the persistent system store.
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! sigmaos-contrib — contributor attribution and sign-off auditor.
 //!
-//! Commands:
-//!   system add <id> <name> [kind] [detail]
-//!   system list
-//!   event add <id> <subject> [detail] [timestamp]
-//!   event list
-//!   stats
+//! Usage:
+//!   sigmaos-contrib scan <repo-dir> [--limit N]
+//!   sigmaos-contrib check <repo-dir>
+//!   sigmaos-contrib contributors <repo-dir> [-o FILE]
+//!   sigmaos-contrib stats <repo-dir>
 //!
-//! Store location: `--store PATH`, `$SIGMAOS_COMMUNITY_CONTRIBUTION_SYSTEM_STORE`, else
-//! `$XDG_STATE_HOME/sigmaos/community-contribution-system.db`.
+//! Reads `git log` trailers (Signed-off-by, Co-authored-by, Reviewed-by,
+//! ...), reports unsigned commits, and renders contributor lists.
 
-use std::path::PathBuf;
-use std::process::ExitCode;
-use std::time::{SystemTime, UNIX_EPOCH};
-
-use community_contribution_system::{CommunityContributionSystem, Event, System};
-
-fn fail(msg: impl std::fmt::Display) -> ExitCode {
-    eprintln!("sigmaos-community-contribution-system: {msg}");
-    ExitCode::FAILURE
-}
+use community_contribution_system as lib;
+use std::path::Path;
+use std::process::Command;
 
 fn usage() -> ! {
-    eprintln!(
-        "usage: sigmaos-community-contribution-system [--store PATH] <command>\n\
-         \n\
-         commands:\n\
-         \x20 system add <id> <name> [kind] [detail]\n\
-         \x20 system list\n\
-         \x20 event add <id> <subject> [detail] [timestamp]\n\
-         \x20 event list\n\
-         \x20 stats"
-    );
+    eprintln!("usage: sigmaos-contrib <scan|check|contributors|stats> <repo-dir> [opts]");
     std::process::exit(2);
 }
 
-fn store_path(args: &[String]) -> Result<(PathBuf, Vec<String>), ExitCode> {
-    let mut path = std::env::var("SIGMAOS_COMMUNITY_CONTRIBUTION_SYSTEM_STORE")
-        .map(PathBuf::from)
-        .ok()
-        .or_else(|| {
-            std::env::var("XDG_STATE_HOME")
-                .ok()
-                .map(|d| PathBuf::from(d).join("sigmaos/community-contribution-system.db"))
-        })
-        .or_else(|| {
-            std::env::var("HOME").ok().map(|h| {
-                PathBuf::from(h).join(".local/state/sigmaos/community-contribution-system.db")
-            })
-        })
-        .unwrap_or_else(|| PathBuf::from("community-contribution-system.db"));
-    let mut rest = Vec::new();
-    let mut it = args.iter();
-    while let Some(a) = it.next() {
-        if a == "--store" {
-            match it.next() {
-                Some(p) => path = PathBuf::from(p),
-                None => return Err(fail("--store requires a path")),
-            }
-        } else {
-            rest.push(a.clone());
-        }
+/// Run `git -C <dir> log` with NUL-separated fields and return stdout.
+fn git_log(dir: &Path, limit: usize) -> Result<String, String> {
+    let out = Command::new("git")
+        .args(["-C"])
+        .arg(dir)
+        .args([
+            "log",
+            &format!("--max-count={limit}"),
+            "--format=%H%x00%an <%ae>%x00%s%x00%b%x00",
+        ])
+        .output()
+        .map_err(|e| format!("git log failed to spawn: {e}"))?;
+    if !out.status.success() {
+        return Err(format!(
+            "git log failed: {}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        ));
     }
-    Ok((path, rest))
+    String::from_utf8(out.stdout).map_err(|e| format!("git log output not utf-8: {e}"))
 }
 
-fn now() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0)
+/// `git log` in the 4-field NUL layout scan_log consumes.
+fn scan_repo(dir: &Path, limit: usize) -> Result<lib::Report, String> {
+    let raw = git_log(dir, limit)?;
+    lib::scan_log(&raw).map_err(|e| e.to_string())
 }
 
-fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    if args.iter().any(|a| a == "--help" || a == "-h") {
+fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    if args.len() < 3 {
         usage();
     }
-    let (path, rest) = match store_path(&args) {
-        Ok(v) => v,
-        Err(code) => return code,
-    };
-    let mut store = match CommunityContributionSystem::load_from(&path) {
-        Ok(s) => s,
-        Err(e) => return fail(format!("cannot load {}: {e}", path.display())),
-    };
-    let (cmd, rest) = match rest.split_first() {
-        Some((c, sub)) => (c.as_str(), sub),
-        None => usage(),
+    let cmd = args[1].as_str();
+    let dir = Path::new(&args[2]);
+    let mut limit = 200usize;
+    let mut out_file: Option<String> = None;
+    let mut i = 3;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--limit" if i + 1 < args.len() => {
+                limit = args[i + 1].parse().unwrap_or(200);
+                i += 2;
+            }
+            "-o" | "--output" if i + 1 < args.len() => {
+                out_file = Some(args[i + 1].clone());
+                i += 2;
+            }
+            other => {
+                eprintln!("unknown option: {other}");
+                usage();
+            }
+        }
+    }
+
+    let report = match scan_repo(dir, limit) {
+        Ok(r) => r,
+        Err(e) => {
+            eprintln!("error: {e}");
+            std::process::exit(1);
+        }
     };
 
-    let mut dirty = false;
     match cmd {
-        "system" => match rest.first().map(String::as_str) {
-            Some("add") => {
-                let (id, name) = match (rest.get(1), rest.get(2)) {
-                    (Some(i), Some(n)) => (i.clone(), n.clone()),
-                    _ => usage(),
-                };
-                let kind = rest.get(3).cloned().unwrap_or_else(|| "default".into());
-                let detail = rest.get(4).cloned().unwrap_or_default();
-                match store.add_system(System {
-                    id,
-                    name,
-                    kind,
-                    detail,
-                }) {
-                    Ok(()) => dirty = true,
-                    Err(e) => return fail(e),
+        "scan" => {
+            println!("commits scanned: {}", report.commits.len());
+            println!("sign-off coverage: {:.1}%", lib::signoff_coverage(&report));
+            println!("unsigned commits: {}", report.unsigned.len());
+            for (key, trailers) in &report.by_key {
+                println!("{key}: {}", trailers.len());
+            }
+        }
+        "check" => {
+            let mut bad = 0;
+            for c in &report.commits {
+                for t in &c.trailers {
+                    if t.key == "Signed-off-by" {
+                        if let Err(e) = lib::validate_signoff(t) {
+                            eprintln!("{}: {e}", &c.hash[..c.hash.len().min(12)]);
+                            bad += 1;
+                        }
+                    }
                 }
             }
-            Some("list") => {
-                for it in store.systems() {
-                    println!("{}\t{}\t{}\t{}", it.id, it.name, it.kind, it.detail);
-                }
+            println!(
+                "checked {} commits, {} invalid sign-offs",
+                report.commits.len(),
+                bad
+            );
+            if bad > 0 {
+                std::process::exit(1);
             }
-            _ => usage(),
-        },
-        "event" => match rest.first().map(String::as_str) {
-            Some("add") => {
-                let (id, subject) = match (rest.get(1), rest.get(2)) {
-                    (Some(i), Some(s)) => (i.clone(), s.clone()),
-                    _ => usage(),
-                };
-                let detail = rest.get(3).cloned().unwrap_or_default();
-                let timestamp = match rest.get(4) {
-                    Some(t) => match t.parse::<u64>() {
-                        Ok(v) => v,
-                        Err(_) => return fail(format!("invalid timestamp: {t}")),
-                    },
-                    None => now(),
-                };
-                match store.add_event(Event {
-                    id,
-                    subject,
-                    detail,
-                    timestamp,
-                }) {
-                    Ok(()) => dirty = true,
-                    Err(e) => return fail(e),
+        }
+        "contributors" => {
+            let text = lib::render_contributors(&report);
+            match out_file {
+                Some(path) => {
+                    if let Err(e) = std::fs::write(&path, &text) {
+                        eprintln!("write {path}: {e}");
+                        std::process::exit(1);
+                    }
+                    println!("wrote {path}");
                 }
+                None => print!("{text}"),
             }
-            Some("list") => {
-                for e in store.events() {
-                    println!("{}\t{}\t{}\t{}", e.id, e.subject, e.timestamp, e.detail);
-                }
-            }
-            _ => usage(),
-        },
+        }
         "stats" => {
-            println!("systems: {}", store.system_count());
-            println!("events: {}", store.event_count());
+            println!("{:<40} {:>6}", "name", "signed-off commits");
+            for (name, count) in &report.authors {
+                println!("{name:<40} {count:>6}");
+            }
+            println!("\ntrailer totals:");
+            for (key, trailers) in &report.by_key {
+                println!("  {key}: {}", trailers.len());
+            }
         }
         _ => usage(),
     }
-
-    if dirty {
-        if let Err(e) = store.save_to(&path) {
-            return fail(format!("cannot save {}: {e}", path.display()));
-        }
-    }
-    ExitCode::SUCCESS
 }
