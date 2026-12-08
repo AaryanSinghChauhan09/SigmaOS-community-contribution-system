@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! SigmaOS-community-contribution-system: contributor attribution and
 //! sign-off auditing for the SigmaOS fleet.
