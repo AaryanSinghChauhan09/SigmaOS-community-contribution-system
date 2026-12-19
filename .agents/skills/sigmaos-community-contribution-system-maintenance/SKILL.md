@@ -1,6 +1,6 @@
 ---
 name: sigmaos-community-contribution-system-maintenance
-description: Maintain SigmaOS-community-contribution-system (system): Community Contribution System
+description: "Maintain SigmaOS-community-contribution-system (system): Community Contribution System"
 ---
 
 # SigmaOS-community-contribution-system Maintenance & Parity Skill
