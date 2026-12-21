@@ -7,7 +7,7 @@ description = "Community Contribution System"
 upstream = []
 
 [contract]
-provides = ["component"]
+provides = ["sigmaos-community-contribution-system"]
 depends_on = []
 
 [maturity]
