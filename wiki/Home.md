@@ -4,7 +4,7 @@ Community Contribution System
 
 ## Overview
 
-`SigmaOS-community-contribution-system` is a SigmaOS component repository. It follows the fleet-wide
+`SigmaOS-community-contribution-system` — Community Contribution System. It follows the fleet-wide
 engineering principles: single responsibility, fail-fast errors, secure
 defaults, AAA-tested code, and SigmaOS identity only.
 
