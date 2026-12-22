@@ -4,7 +4,7 @@
 
 ## 1. Current Working Status
 
-- **Description:** Community Contribution System
+- **Description:** Community contribution system — contributor attribution and recognition
 - **Working State:** **Implemented & Tested**
 - **Component Metadata:** Name `SigmaOS-community-contribution-system` · Version `0.1.0` · Kind `distribution` · Category `Distribution`
 - **Declared Maturity:** `Implemented` | **Active Registry (`COMPONENTS-ACTIVE.toml`):** No

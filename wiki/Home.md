@@ -1,10 +1,10 @@
 # SigmaOS-community-contribution-system
 
-Community Contribution System
+Community contribution system — contributor attribution and recognition
 
 ## Overview
 
-`SigmaOS-community-contribution-system` — Community Contribution System. It follows the fleet-wide
+`SigmaOS-community-contribution-system` — Community contribution system — contributor attribution and recognition. It follows the fleet-wide
 engineering principles: single responsibility, fail-fast errors, secure
 defaults, AAA-tested code, and SigmaOS identity only.
 

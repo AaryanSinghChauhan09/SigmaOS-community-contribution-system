@@ -1,6 +1,6 @@
 # SigmaOS-community-contribution-system
 
-- **Description:** Community Contribution System
+- **Description:** Community contribution system — contributor attribution and recognition
 - **Language:** rust · **Maturity:** Implemented
 - **Implementation:** Rust crate — 2 source file(s), ~474 non-empty LOC
 - **Tests:** `tests/` present

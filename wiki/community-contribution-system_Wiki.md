@@ -1,6 +1,6 @@
 # SigmaOS-community-contribution-system Component Wiki
 
-Community Contribution System
+Community contribution system — contributor attribution and recognition
 
 ## Component contract
 
