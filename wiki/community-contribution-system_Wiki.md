@@ -4,7 +4,7 @@ Community Contribution System
 
 ## Component contract
 
-- **Provides:** component
+- **Provides:** `sigmaos-community-contribution-system`
 - **Maturity:** Implemented
 - **Language:** rust
 
