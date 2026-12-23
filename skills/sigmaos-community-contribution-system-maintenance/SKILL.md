@@ -20,7 +20,7 @@ Use this skill whenever modifying `SigmaOS-community-contribution-system` code, 
 | **Language** | rust |
 | **License** | GPL-3.0-or-later |
 | **Tier** | Tier 2 |
-| **Provides** | "component" |
+| **Provides** | "sigmaos-community-contribution-system" |
 | **Depends on** | None declared |
 
 ## 2. Current Status
